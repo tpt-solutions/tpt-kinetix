@@ -127,9 +127,16 @@ enum Commands {
     #[command(after_help = "Examples:
   tpt-kinetix doctor in.webm
   tpt-kinetix doctor in.ivf      # exits non-zero: IVF has no browser path")]
+    #[command(after_help = "Examples:
+  tpt-kinetix doctor in.webm
+  tpt-kinetix doctor --json in.mp4 | jq .playable")]
     Doctor {
         /// File to check: WebM, MP4, IVF or MPEG-TS.
         input: PathBuf,
+        /// Emit the report as one JSON object (container, tracks, findings,
+        /// `playable`) instead of text lines. The exit status is unchanged.
+        #[arg(long)]
+        json: bool,
     },
     /// Write stills from the keyframes of an AV1 or VP9 video, as PNG files.
     ///
@@ -434,7 +441,7 @@ async fn main() -> Result<()> {
             }
             SplatCommand::Probe { input } => splat::probe(&input),
         },
-        Commands::Doctor { input } => doctor::run(&input),
+        Commands::Doctor { input, json } => doctor::run(&input, json),
         Commands::Sanitize {
             input,
             output,

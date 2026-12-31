@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- `tpt-kinetix doctor --json` prints the browser report as one JSON object (`file`, `container`, `playable`, `failures`, `tracks`, `findings`). The exit status is unchanged, so a caller can read the verdict and the reasons from one command.
+
 ## [0.3.0](https://github.com/tpt-solutions/tpt-kinetix/compare/v0.2.1...v0.3.0) - 2026-11-22
 
 - **Breaking:** `CodecId` (in `tpt-kinetix-core`) gained the `Spls` variant. An exhaustive `match` on it must handle the new variant.

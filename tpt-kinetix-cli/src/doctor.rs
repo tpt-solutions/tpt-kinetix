@@ -41,6 +41,18 @@ pub enum Container {
     Ts,
 }
 
+impl Container {
+    /// The name used in the JSON report.
+    fn name(self) -> &'static str {
+        match self {
+            Container::Mp4 => "mp4",
+            Container::WebM => "webm",
+            Container::Ivf => "ivf",
+            Container::Ts => "mpegts",
+        }
+    }
+}
+
 /// A track as the rules see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
@@ -166,23 +178,113 @@ fn codec_note(codec: CodecId, kind: MediaType) -> (Level, &'static str) {
 }
 
 /// Runs the checks on `input`, prints the report, and fails when a check fails.
-pub fn run(input: &Path) -> Result<()> {
+///
+/// With `json`, prints one machine-readable object instead of the text lines
+/// (see [`report_json`]). The exit status is the same either way.
+pub fn run(input: &Path, json: bool) -> Result<()> {
     let (container, tracks, moov_first) = inspect(input)?;
     let name = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let findings = rules(container, &tracks, moov_first, name);
-    for f in &findings {
-        let tag = match f.level {
-            Level::Ok => "ok  ",
-            Level::Warn => "warn",
-            Level::Fail => "FAIL",
-        };
-        println!("[{tag}] {}", f.message);
-    }
     let failures = findings.iter().filter(|f| f.level == Level::Fail).count();
+    if json {
+        println!("{}", report_json(name, container, &tracks, &findings));
+    } else {
+        for f in &findings {
+            let tag = match f.level {
+                Level::Ok => "ok  ",
+                Level::Warn => "warn",
+                Level::Fail => "FAIL",
+            };
+            println!("[{tag}] {}", f.message);
+        }
+    }
     if failures > 0 {
         bail!("{failures} problem(s) would stop this file playing in a browser");
     }
     Ok(())
+}
+
+/// The report as one JSON object, for other tools to read:
+///
+/// ```json
+/// {"file":"a.mp4","container":"mp4","playable":true,"failures":0,
+///  "tracks":[{"kind":"video","codec":"av1","width":320,"height":240}],
+///  "findings":[{"level":"ok","message":"..."}]}
+/// ```
+///
+/// `playable` is `false` exactly when `failures` is non-zero. `codec` is `null`
+/// when the codec is not recognised; `width` and `height` are `null` for tracks
+/// that have no picture size (audio, and MPEG-TS, which does not report one).
+pub fn report_json(
+    file: &str,
+    container: Container,
+    tracks: &[Track],
+    findings: &[Finding],
+) -> String {
+    let failures = findings.iter().filter(|f| f.level == Level::Fail).count();
+    let mut out = String::new();
+    out.push_str("{\"file\":");
+    json_str(&mut out, file);
+    out.push_str(",\"container\":\"");
+    out.push_str(container.name());
+    out.push_str("\",\"playable\":");
+    out.push_str(if failures == 0 { "true" } else { "false" });
+    out.push_str(&format!(",\"failures\":{failures},\"tracks\":["));
+    for (i, t) in tracks.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let kind = match t.kind {
+            MediaType::Video => "video",
+            MediaType::Audio => "audio",
+            _ => "other",
+        };
+        out.push_str(&format!("{{\"kind\":\"{kind}\",\"codec\":"));
+        match t.codec {
+            Some(c) => json_str(&mut out, c.name()),
+            None => out.push_str("null"),
+        }
+        if t.kind == MediaType::Video && t.width > 0 {
+            out.push_str(&format!(",\"width\":{},\"height\":{}", t.width, t.height));
+        } else {
+            out.push_str(",\"width\":null,\"height\":null");
+        }
+        out.push('}');
+    }
+    out.push_str("],\"findings\":[");
+    for (i, f) in findings.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let level = match f.level {
+            Level::Ok => "ok",
+            Level::Warn => "warn",
+            Level::Fail => "fail",
+        };
+        out.push_str(&format!("{{\"level\":\"{level}\",\"message\":"));
+        json_str(&mut out, &f.message);
+        out.push('}');
+    }
+    out.push_str("]}");
+    out
+}
+
+/// Appends `s` as a JSON string literal, escaping quotes, backslashes and
+/// control characters.
+fn json_str(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 /// Reads the container, tracks and (for MP4) the box order from `input`.
@@ -295,6 +397,31 @@ mod tests {
 
     fn fails(findings: &[Finding]) -> usize {
         findings.iter().filter(|f| f.level == Level::Fail).count()
+    }
+
+    #[test]
+    fn json_report_carries_the_same_verdict_as_the_text() {
+        let tracks = [
+            track(MediaType::Video, Some(CodecId::H264)),
+            track(MediaType::Audio, None),
+        ];
+        let f = rules(Container::WebM, &tracks, None, "we\"ird.webm");
+        let json = report_json("we\"ird.webm", Container::WebM, &tracks, &f);
+        assert!(json.starts_with("{\"file\":\"we\\\"ird.webm\",\"container\":\"webm\""));
+        assert!(json.contains("\"playable\":false"));
+        assert!(json.contains("\"failures\":2"));
+        assert!(
+            json.contains("{\"kind\":\"video\",\"codec\":\"h264\",\"width\":320,\"height\":240}")
+        );
+        assert!(json.contains("{\"kind\":\"audio\",\"codec\":null,\"width\":null,\"height\":null}"));
+        assert!(json.contains("{\"level\":\"fail\","));
+    }
+
+    #[test]
+    fn json_report_escapes_control_characters() {
+        let mut s = String::new();
+        json_str(&mut s, "a\tb\u{1}\\");
+        assert_eq!(s, "\"a\\tb\\u0001\\\\\"");
     }
 
     #[test]
