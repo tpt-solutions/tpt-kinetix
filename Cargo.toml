@@ -71,7 +71,7 @@ tpt-kinetix-lean = { path = "tpt-kinetix-lean", version = "0.3.0" }
 tpt-kinetix-bitstream = { path = "tpt-kinetix-bitstream", version = "0.3.0" }
 tpt-kinetix-realtime = { path = "tpt-kinetix-realtime", version = "0.3.0" }
 tpt-kinetix-screen = { path = "tpt-kinetix-screen", version = "0.3.0" }
-tpt-kinetix-vision = { path = "tpt-kinetix-vision", version = "0.3.0" }
+tpt-kinetix-vision = { path = "tpt-kinetix-vision", version = "0.3.1" }
 tpt-kinetix-face = { path = "tpt-kinetix-face", version = "0.3.0" }
 tpt-kinetix-volumetric = { path = "tpt-kinetix-volumetric", version = "0.3.0" }
 tpt-kinetix-splat = { path = "tpt-kinetix-splat", version = "0.3.0" }
@@ -81,7 +81,7 @@ tpt-kinetix-mux = { path = "tpt-kinetix-mux", version = "0.3.0" }
 tpt-kinetix-package = { path = "tpt-kinetix-package", version = "0.3.0" }
 tpt-kinetix-ops = { path = "tpt-kinetix-ops", version = "0.3.0" }
 tpt-kinetix-pipeline = { path = "tpt-kinetix-pipeline", version = "0.3.0", default-features = false }
-tpt-kinetix-stream = { path = "tpt-kinetix-stream", version = "0.3.0", default-features = false }
+tpt-kinetix-stream = { path = "tpt-kinetix-stream", version = "0.3.1", default-features = false }
 
 [profile.release]
 # Phase 3b item 1 of todo-perf.md. The workspace shipped with no release profile
